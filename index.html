@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>CRC32 (Hex) → Little Endian</title>
+  <style>
+    body { font-family: system-ui, Arial, sans-serif; margin: 24px; max-width: 900px; }
+    textarea { width: 100%; height: 220px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    button { padding: 10px 14px; margin-top: 10px; cursor: pointer; }
+    .row { margin-top: 14px; }
+    .out { padding: 10px; background: #f4f4f4; border-radius: 8px; font-family: ui-monospace, monospace; }
+    .err { color: #b00020; white-space: pre-wrap; }
+    .hint { color: #666; font-size: 0.95rem; }
+  </style>
+</head>
+<body>
+  <h1>CRC32 from Hex</h1>
+  <p class="hint">Paste hex bytes (spaces/newlines ok). Computes CRC32 and shows LE bytes.</p>
+
+  <textarea id="hex" placeholder="03 00 00 00 ..."></textarea>
+  <div>
+    <button id="calc">Compute CRC32</button>
+    <button id="clear">Clear</button>
+  </div>
+
+  <div class="row">
+    <div><strong>CRC32 (hex):</strong></div>
+    <div id="crcHex" class="out">—</div>
+  </div>
+
+  <div class="row">
+    <div><strong>CRC32 Little Endian bytes:</strong></div>
+    <div id="crcLe" class="out">—</div>
+  </div>
+
+  <div class="row err" id="err"></div>
+
+<script>
+/**
+ * CRC32 implementation (standard polynomial 0xEDB88320)
+ * Matches Python zlib.crc32 for the same bytes.
+ */
+const CRC32_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) {
+      c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    }
+    table[i] = c >>> 0;
+  }
+  return table;
+})();
+
+function crc32(bytes) {
+  let crc = 0xFFFFFFFF;
+  for (const b of bytes) {
+    crc = CRC32_TABLE[(crc ^ b) & 0xFF] ^ (crc >>> 8);
+  }
+  return (crc ^ 0xFFFFFFFF) >>> 0;
+}
+
+function parseHexToBytes(hexText) {
+  const matches = hexText.match(/[0-9a-fA-F]{2}/g);
+  if (!matches || matches.length === 0) return new Uint8Array();
+  const arr = new Uint8Array(matches.length);
+  for (let i = 0; i < matches.length; i++) arr[i] = parseInt(matches[i], 16);
+  return arr;
+}
+
+function toHex8(u32) {
+  return "0x" + u32.toString(16).padStart(8, "0");
+}
+function leBytes(u32) {
+  const b0 = (u32      ) & 0xFF;
+  const b1 = (u32 >>>  8) & 0xFF;
+  const b2 = (u32 >>> 16) & 0xFF;
+  const b3 = (u32 >>> 24) & 0xFF;
+  const hex = n => n.toString(16).padStart(2, "0");
+  return `${hex(b0)} ${hex(b1)} ${hex(b2)} ${hex(b3)}`;
+}
+
+document.getElementById("calc").addEventListener("click", () => {
+  const errEl = document.getElementById("err");
+  errEl.textContent = "";
+  try {
+    const input = document.getElementById("hex").value;
+    const bytes = parseHexToBytes(input);
+    if (bytes.length === 0) throw new Error("No hex bytes found. Paste something like: 4A 00 FF ...");
+    const c = crc32(bytes);
+    document.getElementById("crcHex").textContent = toHex8(c);
+    document.getElementById("crcLe").textContent  = leBytes(c);
+  } catch (e) {
+    errEl.textContent = String(e && e.message ? e.message : e);
+    document.getElementById("crcHex").textContent = "—";
+    document.getElementById("crcLe").textContent = "—";
+  }
+});
+
+document.getElementById("clear").addEventListener("click", () => {
+  document.getElementById("hex").value = "";
+  document.getElementById("crcHex").textContent = "—";
+  document.getElementById("crcLe").textContent = "—";
+  document.getElementById("err").textContent = "";
+});
+</script>
+</body>
+</html>
